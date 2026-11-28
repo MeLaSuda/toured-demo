@@ -793,7 +793,7 @@ var pinEls={}, markers={}, map=null, mapReady=false, activePin=null, current=nul
 var EDIT=/edit/.test(location.hash);
 var geoState={};   /* id -> "checked" | "found" | "approx" */
 
-UI.mapNote={en:"Live map",es:"Mapa real",fr:"Carte réelle",no:"Ekte kart",va:"Mapa real"};
+UI.mapNote={en:"Live map · v13",es:"Mapa real · v13",fr:"Carte réelle · v13",no:"Ekte kart · v13",va:"Mapa real · v13"};
 UI.foot2={en:"Map © Mapbox © OpenStreetMap.",es:"Mapa © Mapbox © OpenStreetMap.",fr:"Carte © Mapbox © OpenStreetMap.",no:"Kart © Mapbox © OpenStreetMap.",va:"Mapa © Mapbox © OpenStreetMap."};
 
 function setCfg(k,v){ if(!map) return; try{ map.setConfigProperty("basemap",k,v); }catch(e){} }
