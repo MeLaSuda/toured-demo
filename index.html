@@ -360,6 +360,11 @@ footer p{margin:0 0 8px;max-width:60ch}
 .editor li[data-st="moved"] .ed-st,.editor li[data-st="checked"] .ed-st{color:#2E8B57;font-weight:700}
 .editor input{grid-area:inp;font:inherit;font-size:.85rem;border:1px solid var(--line);border-radius:8px;padding:7px 9px;background:var(--bg);color:var(--ink);min-width:0}
 .editor li.bad input{border-color:var(--eat)}
+#zLoc{display:grid;place-items:center;border-top:1px solid var(--line)}
+#zLoc.on{color:var(--route)}
+#zLoc.busy svg{animation:locspin 1s linear infinite}
+@keyframes locspin{to{transform:rotate(360deg)}}
+.you.real .ylabel{color:var(--route)}
 </style>
 </head>
 <body>
@@ -1226,7 +1231,7 @@ function setLang(l){
   if(profileOpenFor) renderProfile(CUR[profileOpenFor]);
   list.scrollTop=keep;
   applyFilter();
-  youEl.querySelector(".ylabel").textContent=T("you");
+  youLabel(); var lb=document.getElementById("zLoc"); if(lb){lb.setAttribute("aria-label",T("locate"));lb.title=T("locate");}
   if(route){ if(route.type==="walk") showWalk(); else showRoute(route.id); }
 }
 
@@ -1258,7 +1263,7 @@ function metres(a,b){var R=6371000,t=Math.PI/180,dl=(b.lat-a.lat)*t,dn=(b.lng-a.
   h=Math.sin(dl/2)*Math.sin(dl/2)+Math.cos(a.lat*t)*Math.cos(b.lat*t)*Math.sin(dn/2)*Math.sin(dn/2);
   return 2*R*Math.asin(Math.sqrt(h))*1.3;}            /* estimate until Mapbox answers: streets are never straight */
 function mins(m){return Math.max(1,Math.round(m/80));}
-function fmtDist(m){ if(m<1000) return (Math.round(m/10)*10)+" m"; var k=(m/1000).toFixed(1); return (lang==="en"?k:k.replace(".",","))+" km"; }
+function fmtDist(m){ if(m<1000) return (Math.round(m/10)*10)+" m"; if(m>=10000) return Math.round(m/1000)+" km"; var k=(m/1000).toFixed(1); return (lang==="en"?k:k.replace(".",","))+" km"; }
 var walkReal={};   /* id -> {m: metres, s: seconds} from Mapbox walking directions */
 function walkOf(p){ var r=walkReal[p.id]; return r?{m:r.m,min:Math.max(1,Math.round(r.s/60))}:{m:metres(YOU,p),min:mins(metres(YOU,p))}; }
 function walkHtml(p){var w=walkOf(p);return '<p class="walk" data-walk="'+p.id+'">'+ICON.walk+'<span>'+esc(T("walk").replace("{m}",w.min))+'</span><span class="wd">'+fmtDist(w.m)+'</span></p>';}
@@ -1343,6 +1348,58 @@ UI.zoomOut={en:"Zoom out",es:"Alejar",fr:"Zoom arrière",no:"Zoom ut",va:"Alluny
 mapEl.insertAdjacentHTML("beforeend",'<div class="zoom" role="group"><button type="button" id="zIn">+</button><button type="button" id="zOut">\u2212</button></div>');
 document.getElementById("zIn").addEventListener("click",function(){if(map)map.zoomIn();});
 document.getElementById("zOut").addEventListener("click",function(){if(map)map.zoomOut();});
+
+/* ---------- real location: the blue dot follows the phone, if the visitor allows it ---------- */
+UI.locate={en:"Use my location",es:"Usar mi ubicación",fr:"Utiliser ma position",no:"Bruk posisjonen min",va:"Utilitzar la meua ubicació"};
+UI.youReal={en:"You",es:"Tú",fr:"Vous",no:"Du",va:"Tu"};
+UI.farAway={en:"You’re {d} from La Vila, so walking times start from a sample spot in the old town.",es:"Estás a {d} de La Vila, así que los tiempos a pie se calculan desde un punto de ejemplo en el casco antiguo.",fr:"Vous êtes à {d} de La Vila : les temps de marche partent donc d’un point d’exemple dans la vieille ville.",no:"Du er {d} fra La Vila, så gangtidene regnes fra et eksempelpunkt i gamlebyen.",va:"Estàs a {d} de La Vila, així que els temps a peu es calculen des d’un punt d’exemple al nucli antic."};
+UI.locDenied={en:"Location is off for this page. You can turn it on in your browser settings.",es:"La ubicación está desactivada para esta página. Puedes activarla en los ajustes del navegador.",fr:"La localisation est désactivée pour cette page. Vous pouvez l’activer dans les réglages du navigateur.",no:"Posisjon er slått av for denne siden. Du kan slå den på i nettleserinnstillingene.",va:"La ubicació està desactivada per a esta pàgina. Pots activar-la en els ajustos del navegador."};
+UI.locFail={en:"Couldn’t find your location just now.",es:"No hemos podido encontrar tu ubicación.",fr:"Impossible de trouver votre position pour le moment.",no:"Fant ikke posisjonen din akkurat nå.",va:"No hem pogut trobar la teua ubicació."};
+var SAMPLE={lng:YOU.lng,lat:YOU.lat}, realLoc=false, watchId=null, lastMatrix=null, lastMatrixT=0, lastRouteAt=null, firstFix=true;
+var NEAR_KM=12;
+function straight(a,b){return metres(a,b)/1.3;}
+function youLabel(){ youEl.querySelector(".ylabel").textContent=T(realLoc?"youReal":"you"); youEl.classList.toggle("real",realLoc); }
+document.querySelector(".zoom").insertAdjacentHTML("beforeend",'<button type="button" id="zLoc"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg></button>');
+var locBtn=document.getElementById("zLoc");
+function onFix(pos){
+  var here={lng:pos.coords.longitude,lat:pos.coords.latitude};
+  if(straight(here,{lng:TOWN.center[0],lat:TOWN.center[1]})>NEAR_KM*1000){
+    if(firstFix) toast(T("farAway").replace("{d}",fmtDist(straight(here,{lng:TOWN.center[0],lat:TOWN.center[1]}))));
+    stopLocate(); return;
+  }
+  realLoc=true; YOU.lng=here.lng; YOU.lat=here.lat; youLabel(); locBtn.classList.add("on");
+  if(youMarker) youMarker.setLngLat([YOU.lng,YOU.lat]);
+  if(firstFix&&mapReady) map.flyTo({center:[YOU.lng,YOU.lat],zoom:Math.max(map.getZoom(),16),duration:DUR});
+  firstFix=false;
+  /* walking times: estimate at once, ask Mapbox again when you've moved a little (at most every 30 s) */
+  if(!lastMatrix||(straight(lastMatrix,YOU)>60&&Date.now()-lastMatrixT>30000)){
+    walkReal={}; refreshWalks(); lastMatrix={lng:YOU.lng,lat:YOU.lat}; lastMatrixT=Date.now(); loadWalkTimes();
+  }
+  /* an open route redraws from where you are now */
+  if(route&&(!lastRouteAt||straight(lastRouteAt,YOU)>40)){ lastRouteAt={lng:YOU.lng,lat:YOU.lat}; if(route.type==="walk") showWalk(true); else showRoute(route.id,true); }
+}
+function onErr(e){
+  if(e&&e.code===1) toast(T("locDenied")); else if(firstFix) toast(T("locFail"));
+  stopLocate();
+}
+function startLocate(){
+  if(!navigator.geolocation){ toast(T("locFail")); return; }
+  if(watchId!==null) return;
+  firstFix=true; locBtn.classList.add("busy");
+  watchId=navigator.geolocation.watchPosition(function(p){locBtn.classList.remove("busy");onFix(p);},function(e){locBtn.classList.remove("busy");onErr(e);},{enableHighAccuracy:true,maximumAge:10000,timeout:20000});
+}
+function stopLocate(){
+  if(watchId!==null){ navigator.geolocation.clearWatch(watchId); watchId=null; }
+  locBtn.classList.remove("busy","on");
+  if(realLoc){ realLoc=false; YOU.lng=SAMPLE.lng; YOU.lat=SAMPLE.lat; youLabel(); if(youMarker) youMarker.setLngLat([YOU.lng,YOU.lat]);
+    walkReal={}; refreshWalks(); lastMatrix=null; if(mapReady) loadWalkTimes(); if(route){ if(route.type==="walk") showWalk(true); else showRoute(route.id,true); } }
+}
+locBtn.addEventListener("click",function(){
+  if(watchId!==null&&realLoc){ map.flyTo({center:[YOU.lng,YOU.lat],zoom:Math.max(map.getZoom(),16),duration:DUR}); return; }
+  startLocate();
+});
+/* if this visitor already allowed location before, pick it up straight away */
+try{ if(navigator.permissions&&navigator.permissions.query) navigator.permissions.query({name:"geolocation"}).then(function(st){ if(st.state==="granted") startLocate(); }).catch(function(){}); }catch(e){}
 
 /* ---------- sharing a place, or your starred list ---------- */
 UI.share={en:"Share",es:"Compartir",fr:"Partager",no:"Del",va:"Compartir"};
