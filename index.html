@@ -325,14 +325,14 @@ footer p{margin:0 0 8px;max-width:60ch}
 .map .mapnote,.map .overview,.map .zoom,.map .routecard,.map .mapfail,.map .editbox{z-index:3}
 .map .overview{bottom:30px}.map .zoom{bottom:76px}
 /* our markers */
-.mk{appearance:none;border:0;background:transparent;padding:0;cursor:pointer;display:block;line-height:0;position:relative}
+.mk{appearance:none;border:0;background:transparent;padding:0;cursor:pointer;display:block;line-height:0;position:absolute}
 .mk svg{display:block;overflow:visible;transition:transform .2s}
 .mk.on{z-index:2}
 .mk.on svg{transform:scale(1.3);transform-origin:50% 100%}
 .mk .pinlabel{position:absolute;left:50%;bottom:calc(100% + 10px);transform:translateX(-50%);white-space:nowrap;font:700 13px/1.2 "Figtree",system-ui,sans-serif;color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:4px 8px;box-shadow:0 2px 8px rgba(10,25,45,.12);display:none;pointer-events:none}
 .mk.on .pinlabel{display:block}
 .mk .pstar{display:none}.mk.starred .pstar{display:inline}
-.you{position:relative;width:16px;height:16px}
+.you{position:absolute;width:16px;height:16px}
 .you .core{position:absolute;inset:0;border-radius:50%;background:var(--route);border:2.5px solid #fff;box-shadow:0 1px 4px rgba(10,25,45,.3)}
 .you .halo{position:absolute;inset:-12px;border-radius:50%;background:var(--route);opacity:.2;animation:youpulse 2.4s ease-out infinite}
 .you .ylabel{position:absolute;top:20px;left:50%;transform:translateX(-50%);white-space:nowrap;font:700 11px/1 "Figtree",system-ui,sans-serif;color:var(--route);text-shadow:0 0 3px var(--pinring),0 0 3px var(--pinring),0 0 2px var(--pinring)}
@@ -763,7 +763,12 @@ list.addEventListener("click",function(e){
 var MAPBOX_TOKEN="pk.eyJ1IjoibWFyY292aWRhdXJyZSIsImEiOiJjamU4eDFmaTQwNHE4MnhxbHAzYzE1eGRuIn0.V_ZEGYlwYYHRBxHvKKz88Q";   /* public token; restrict it to Toured's web address before launch */
 
 /* Positions confirmed on the ground go here (from the "check positions" mode). Until then, every place is looked up on Mapbox by name and address. */
-var CHECKED={};
+var CHECKED={oldtown:[-0.232438,38.505452],valor:[-0.233060,38.512523],centre:[-0.231068,38.504109],vilamuseu:[-0.229602,38.508182],
+  torres:[-0.197565,38.515560],hogar:[-0.219889,38.509029],camarta:[-0.218731,38.509167]};
+/* found by Mapbox's name lookup on 28 Nov; still to be confirmed */
+var FOUND={elordi:[-0.232620,38.507896],posit:[-0.223293,38.508596],puntes:[-0.239168,38.499812],calavera:[-0.230532,38.508328],
+  laproa:[-0.269135,38.494842],primera:[-0.231145,38.507792],tropical:[-0.229042,38.505774],montiboli:[-0.269135,38.494842],
+  allon:[-0.228605,38.506117],blueline:[-0.241813,38.500915],pou:[-0.233113,38.505386],horizonte:[-0.202586,38.516330]};
 var LOOKUP={oldtown:"Iglesia de la Asunción, Plaza de la Iglesia, Villajoyosa",valor:"Museo del Chocolate Valor, Avenida Pianista Gonzalo Soriano 13, Villajoyosa",
   centre:"Playa Centro, Villajoyosa",vilamuseu:"Vilamuseu, Calle Colón 57, Villajoyosa",torres:"Playa del Torres, Villajoyosa",
   hogar:"Hogar del Pescador, Villajoyosa",elordi:"Casa Elordi, Villajoyosa",camarta:"Ca Marta, Villajoyosa",posit:"El Pòsit, Villajoyosa",
@@ -793,6 +798,7 @@ var moved={}; try{ moved=JSON.parse(localStorage.getItem("toured-moved-v1")||"{}
 PLACES.forEach(function(p){
   if(moved[p.id]){ p.lng=moved[p.id][0]; p.lat=moved[p.id][1]; geoState[p.id]="moved"; }
   else if(CHECKED[p.id]){ p.lng=CHECKED[p.id][0]; p.lat=CHECKED[p.id][1]; geoState[p.id]="checked"; }
+  else if(FOUND[p.id]){ p.lng=FOUND[p.id][0]; p.lat=FOUND[p.id][1]; geoState[p.id]="found"; }
   else if(geoCache[p.id]){ p.lng=geoCache[p.id][0]; p.lat=geoCache[p.id][1]; geoState[p.id]="found"; }
   else geoState[p.id]="approx";
 });
@@ -910,13 +916,14 @@ function lookupPlaces(done){
       "&proximity="+TOWN.center.join(",")+"&bbox="+TOWN.bbox.join(",")+"&country=es&limit=3&language=es&access_token="+MAPBOX_TOKEN;
     fetch(u).then(function(r){return r.ok?r.json():null;}).then(function(j){
       var f=j&&j.features&&j.features.filter(function(x){var t=x.properties&&x.properties.feature_type;return !t||t==="poi"||t==="address"||t==="street";})[0];
+      if(geoState[p.id]!=="approx") return;
       if(f&&f.geometry&&f.geometry.coordinates){ p.lng=f.geometry.coordinates[0]; p.lat=f.geometry.coordinates[1]; geoState[p.id]="found";
         geoCache[p.id]=[p.lng,p.lat]; try{localStorage.setItem("toured-geo-v2",JSON.stringify(geoCache));}catch(e){}
         if(markers[p.id]) markers[p.id].setLngLat([p.lng,p.lat]); }
       else return fetch("https://api.mapbox.com/search/geocode/v6/forward?q="+encodeURIComponent(LOOKUP[p.id])+"&proximity="+TOWN.center.join(",")+
         "&bbox="+TOWN.bbox.join(",")+"&country=es&limit=1&access_token="+MAPBOX_TOKEN).then(function(r){return r.ok?r.json():null;}).then(function(g){
           var h=g&&g.features&&g.features.filter(function(x){var t=x.properties&&x.properties.feature_type;return t==="address"||t==="street"||t==="poi";})[0];
-          if(h){ p.lng=h.geometry.coordinates[0]; p.lat=h.geometry.coordinates[1]; geoState[p.id]="found"; geoCache[p.id]=[p.lng,p.lat];
+          if(h&&geoState[p.id]==="approx"){ p.lng=h.geometry.coordinates[0]; p.lat=h.geometry.coordinates[1]; geoState[p.id]="found"; geoCache[p.id]=[p.lng,p.lat];
             try{localStorage.setItem("toured-geo-v2",JSON.stringify(geoCache));}catch(e){} if(markers[p.id]) markers[p.id].setLngLat([p.lng,p.lat]); }
         });
     }).catch(function(){}).then(function(){ if(--left===0) done(); });
