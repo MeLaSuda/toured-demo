@@ -343,6 +343,23 @@ footer p{margin:0 0 8px;max-width:60ch}
 .editbox .eb-copy{appearance:none;border:0;border-radius:8px;background:var(--route);color:#fff;font:inherit;font-weight:700;padding:8px;cursor:pointer}
 .editbox span{line-height:1.35;color:var(--ink-2)}
 @media (max-width:440px){.editbox{left:8px;right:8px;width:auto;bottom:8px;font-size:.74rem}.editbox textarea{display:none}.map .zoom{bottom:150px}}
+/* check-positions panel */
+.editor{position:fixed;z-index:40;left:0;top:0;bottom:38%;width:100%;background:var(--surface);color:var(--ink);border-bottom:1px solid var(--line);overflow:auto;padding:12px 14px 20px;box-sizing:border-box}
+@media (min-width:900px){.editor{bottom:0;width:460px;border-bottom:0;border-right:1px solid var(--line)}}
+.ed-head{display:flex;align-items:center;justify-content:space-between;gap:10px;position:sticky;top:-12px;background:var(--surface);padding:6px 0;z-index:1}
+.ed-head b{font-size:1.05rem}
+.ed-copy{appearance:none;border:0;border-radius:10px;background:var(--route);color:#fff;font:inherit;font-weight:700;padding:9px 14px;cursor:pointer}
+.ed-how{font-size:.8rem;line-height:1.45;color:var(--ink-2);margin:6px 0 10px}
+.ed-how b{color:var(--ink)}
+.editor ol{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.editor li{display:grid;grid-template-columns:28px minmax(0,1fr);grid-template-areas:"n name" "n inp";gap:4px 10px;align-items:center;border:1px solid var(--line);border-radius:12px;padding:8px 10px}
+.ed-n{grid-area:n;width:26px;height:26px;border-radius:50%;background:var(--c);color:#fff;font-weight:700;font-size:.8rem;display:grid;place-items:center;align-self:start}
+.ed-name{grid-area:name;display:flex;justify-content:space-between;gap:8px;cursor:pointer;font-size:.9rem}
+.ed-st{font-size:.72rem;color:var(--ink-2);white-space:nowrap}
+.editor li[data-st="approx"] .ed-st{color:var(--eat);font-weight:700}
+.editor li[data-st="moved"] .ed-st,.editor li[data-st="checked"] .ed-st{color:#2E8B57;font-weight:700}
+.editor input{grid-area:inp;font:inherit;font-size:.85rem;border:1px solid var(--line);border-radius:8px;padding:7px 9px;background:var(--bg);color:var(--ink);min-width:0}
+.editor li.bad input{border-color:var(--eat)}
 </style>
 </head>
 <body>
@@ -837,11 +854,53 @@ document.getElementById("overviewBtn").addEventListener("click",function(){curre
 
 /* edit mode (#edit): drag pins to their real spots, then copy the list */
 var editBox=null;
+var STLABEL={checked:"confirmed",found:"found by name",moved:"set by you",approx:"not found, needs a position"};
 function refreshEditBox(){
   if(!editBox) return;
+  editBox.querySelectorAll("li").forEach(function(li){ var st=geoState[li.dataset.ed]; li.dataset.st=st; li.querySelector(".ed-st").textContent=STLABEL[st]||st; });
+  return;
   editBox.querySelector("textarea").value=PLACES.map(function(p){return p.id+": ["+p.lng.toFixed(5)+", "+p.lat.toFixed(5)+"]  "+geoState[p.id];}).join("\n");
 }
 
+/* check-positions panel (#edit): paste coordinates from Google Maps, or drag the pin */
+function parseCoords(t){
+  t=String(t||"").trim(); var m;
+  if((m=/!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)/.exec(t))) return [parseFloat(m[2]),parseFloat(m[1])];          /* Google place link */
+  if((m=/@(-?\d+\.\d+),(-?\d+\.\d+)/.exec(t))) return [parseFloat(m[2]),parseFloat(m[1])];              /* Google map link */
+  if((m=/(-?\d{1,2}\.\d+)\s*[,;\s]\s*(-?\d{1,3}\.\d+)/.exec(t))){ var a=parseFloat(m[1]),b=parseFloat(m[2]);  /* "38.50862, -0.21985" */
+    return Math.abs(a)>Math.abs(b)?[b,a]:[a,b]; }
+  return null;
+}
+function savePos(p,lng,lat){
+  p.lng=lng; p.lat=lat; geoState[p.id]="moved"; moved[p.id]=[lng,lat];
+  try{localStorage.setItem("toured-moved-v1",JSON.stringify(moved));}catch(e){}
+  if(markers[p.id]) markers[p.id].setLngLat([lng,lat]); refreshEditBox();
+}
+function buildEditor(){
+  editBox=document.createElement("div"); editBox.className="editor";
+  var rows=PLACES.map(function(p){ return '<li data-ed="'+p.id+'" style="--c:var(--'+p.cat+')"><span class="ed-n">'+p.n+'</span>'+
+    '<span class="ed-name"><b>'+esc(L(p.pin||p.name))+'</b><small class="ed-st"></small></span>'+
+    '<input type="text" inputmode="decimal" placeholder="Paste from Google Maps" aria-label="Coordinates for '+esc(L(p.name))+'"></li>'; }).join("");
+  editBox.innerHTML='<div class="ed-head"><b>Check positions</b><button type="button" class="ed-copy">Copy the list</button></div>'+
+    '<p class="ed-how"><b>On a laptop:</b> in Google Maps, right-click the exact building and click the numbers at the top of the menu to copy them. '+
+    '<b>On a phone:</b> press and hold the building until a red pin drops, then copy the numbers from the search box. Paste them next to the place below. '+
+    'You can also drag a pin on the map. Everything is kept on this device until you copy the list and send it to Claude.</p><ol>'+rows+'</ol>';
+  document.getElementById("app").appendChild(editBox); document.getElementById("app").classList.add("editing");
+  editBox.querySelectorAll("li").forEach(function(li){
+    var p=PLACES.find(function(q){return q.id===li.dataset.ed;}), inp=li.querySelector("input");
+    li.querySelector(".ed-name").onclick=function(){ setActivePin(p.id); map.flyTo({center:[p.lng,p.lat],zoom:17.5,duration:DUR}); };
+    function apply(){ var c=parseCoords(inp.value); if(!c){ if(inp.value.trim()) li.classList.add("bad"); return; }
+      li.classList.remove("bad"); savePos(p,c[0],c[1]); inp.value=""; setActivePin(p.id); map.flyTo({center:c,zoom:17.5,duration:DUR}); }
+    inp.addEventListener("paste",function(){ setTimeout(apply,0); });
+    inp.addEventListener("change",apply);
+    inp.addEventListener("keydown",function(e){ if(e.key==="Enter") apply(); });
+  });
+  editBox.querySelector(".ed-copy").onclick=function(){ var b=this, t=PLACES.map(function(p){return p.id+": "+p.lat.toFixed(6)+", "+p.lng.toFixed(6)+"  ("+geoState[p.id]+")";}).join("\n");
+    function ok(){b.textContent="Copied";setTimeout(function(){b.textContent="Copy the list";},1500);}
+    function manual(){ var a=document.createElement("textarea"); a.value=t; editBox.appendChild(a); a.select(); try{document.execCommand("copy");ok();}catch(e){} a.remove(); }
+    if(navigator.clipboard&&navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(ok,manual); else manual(); };
+  refreshEditBox();
+}
 /* look up unchecked places by name, once, and remember the answer */
 function lookupPlaces(done){
   var todo=PLACES.filter(function(p){return geoState[p.id]==="approx"&&LOOKUP[p.id];}), left=todo.length;
@@ -854,6 +913,12 @@ function lookupPlaces(done){
       if(f&&f.geometry&&f.geometry.coordinates){ p.lng=f.geometry.coordinates[0]; p.lat=f.geometry.coordinates[1]; geoState[p.id]="found";
         geoCache[p.id]=[p.lng,p.lat]; try{localStorage.setItem("toured-geo-v2",JSON.stringify(geoCache));}catch(e){}
         if(markers[p.id]) markers[p.id].setLngLat([p.lng,p.lat]); }
+      else return fetch("https://api.mapbox.com/search/geocode/v6/forward?q="+encodeURIComponent(LOOKUP[p.id])+"&proximity="+TOWN.center.join(",")+
+        "&bbox="+TOWN.bbox.join(",")+"&country=es&limit=1&access_token="+MAPBOX_TOKEN).then(function(r){return r.ok?r.json():null;}).then(function(g){
+          var h=g&&g.features&&g.features.filter(function(x){var t=x.properties&&x.properties.feature_type;return t==="address"||t==="street"||t==="poi";})[0];
+          if(h){ p.lng=h.geometry.coordinates[0]; p.lat=h.geometry.coordinates[1]; geoState[p.id]="found"; geoCache[p.id]=[p.lng,p.lat];
+            try{localStorage.setItem("toured-geo-v2",JSON.stringify(geoCache));}catch(e){} if(markers[p.id]) markers[p.id].setLngLat([p.lng,p.lat]); }
+        });
     }).catch(function(){}).then(function(){ if(--left===0) done(); });
   });
 }
@@ -894,13 +959,7 @@ if(!window.mapboxgl){
       });
       youMarker=new mapboxgl.Marker({element:youEl,anchor:"center"}).setLngLat([YOU.lng,YOU.lat]).addTo(map);
       lookupPlaces(function(){ refreshEditBox(); loadWalkTimes(); current=null; onScroll(true); });
-      if(EDIT){ editBox=document.createElement("div"); editBox.className="editbox";
-        editBox.innerHTML='<b>Check positions</b><span>Tap a pin to see its name. Press and drag any pin that’s in the wrong spot. Your changes are kept on this phone. When you’re done, copy the list and send it to Claude.</span><textarea readonly rows="4" aria-label="Pin positions"></textarea><button type="button" class="eb-copy">Copy the list</button>';
-        mapEl.appendChild(editBox); refreshEditBox();
-        editBox.querySelector(".eb-copy").onclick=function(){ var t=editBox.querySelector("textarea"), b=this;
-          function ok(){b.textContent="Copied";setTimeout(function(){b.textContent="Copy the list";},1500);}
-          if(navigator.clipboard&&navigator.clipboard.writeText) navigator.clipboard.writeText(t.value).then(ok,function(){t.select();try{document.execCommand("copy");ok();}catch(e){}});
-          else {t.select();try{document.execCommand("copy");ok();}catch(e){}} }; }
+      if(EDIT) buildEditor();
       current=null; onScroll(true);
     });
   }
