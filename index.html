@@ -763,12 +763,9 @@ list.addEventListener("click",function(e){
 var MAPBOX_TOKEN="pk.eyJ1IjoibWFyY292aWRhdXJyZSIsImEiOiJjamU4eDFmaTQwNHE4MnhxbHAzYzE1eGRuIn0.V_ZEGYlwYYHRBxHvKKz88Q";   /* public token; restrict it to Toured's web address before launch */
 
 /* Positions confirmed on the ground go here (from the "check positions" mode). Until then, every place is looked up on Mapbox by name and address. */
-var CHECKED={oldtown:[-0.232438,38.505452],valor:[-0.233060,38.512523],centre:[-0.231068,38.504109],vilamuseu:[-0.229602,38.508182],
-  torres:[-0.197565,38.515560],hogar:[-0.219889,38.509029],camarta:[-0.218731,38.509167]};
-/* found by Mapbox's name lookup on 28 Nov; still to be confirmed */
-var FOUND={elordi:[-0.232620,38.507896],posit:[-0.223293,38.508596],puntes:[-0.239168,38.499812],calavera:[-0.230532,38.508328],
-  laproa:[-0.269135,38.494842],primera:[-0.231145,38.507792],tropical:[-0.229042,38.505774],montiboli:[-0.269135,38.494842],
-  allon:[-0.228605,38.506117],blueline:[-0.241813,38.500915],pou:[-0.233113,38.505386],horizonte:[-0.202586,38.516330]};
+/* positions confirmed by Marco, 28 Nov 2026 */
+var CHECKED={oldtown:[-0.232438,38.505452],valor:[-0.233060,38.512523],centre:[-0.231068,38.504109],vilamuseu:[-0.229602,38.508182],torres:[-0.197565,38.515560],hogar:[-0.219889,38.509029],elordi:[-0.232620,38.507896],camarta:[-0.218731,38.509167],posit:[-0.223293,38.508596],palaloca:[-0.220707,38.508779],puntes:[-0.239168,38.499812],calavera:[-0.230498,38.508328],laproa:[-0.269135,38.494842],primera:[-0.231145,38.507792],tropical:[-0.229075,38.505814],montiboli:[-0.269184,38.494803],allon:[-0.228695,38.506106],blueline:[-0.241916,38.500825],pou:[-0.235204,38.504888],horizonte:[-0.238455,38.501346]};
+var FOUND={};
 var LOOKUP={oldtown:"Iglesia de la Asunción, Plaza de la Iglesia, Villajoyosa",valor:"Museo del Chocolate Valor, Avenida Pianista Gonzalo Soriano 13, Villajoyosa",
   centre:"Playa Centro, Villajoyosa",vilamuseu:"Vilamuseu, Calle Colón 57, Villajoyosa",torres:"Playa del Torres, Villajoyosa",
   hogar:"Hogar del Pescador, Villajoyosa",elordi:"Casa Elordi, Villajoyosa",camarta:"Ca Marta, Villajoyosa",posit:"El Pòsit, Villajoyosa",
@@ -786,15 +783,15 @@ var pinEls={}, markers={}, map=null, mapReady=false, activePin=null, current=nul
 var EDIT=/edit/.test(location.hash);
 var geoState={};   /* id -> "checked" | "found" | "approx" */
 
-UI.mapNote={en:"Live map · positions being checked",es:"Mapa real · posiciones en revisión",fr:"Carte réelle · positions en cours de vérification",no:"Ekte kart · plasseringer kontrolleres",va:"Mapa real · posicions en revisió"};
-UI.foot2={en:"Map © Mapbox © OpenStreetMap. Some pin positions were found by name and still need checking on the ground.",es:"Mapa © Mapbox © OpenStreetMap. Algunas posiciones se han buscado por nombre y hay que comprobarlas sobre el terreno.",fr:"Carte © Mapbox © OpenStreetMap. Certaines positions ont été trouvées par leur nom et doivent être vérifiées sur place.",no:"Kart © Mapbox © OpenStreetMap. Noen plasseringer er funnet ut fra navnet og må kontrolleres på stedet.",va:"Mapa © Mapbox © OpenStreetMap. Algunes posicions s’han buscat pel nom i cal comprovar-les sobre el terreny."};
+UI.mapNote={en:"Live map",es:"Mapa real",fr:"Carte réelle",no:"Ekte kart",va:"Mapa real"};
+UI.foot2={en:"Map © Mapbox © OpenStreetMap.",es:"Mapa © Mapbox © OpenStreetMap.",fr:"Carte © Mapbox © OpenStreetMap.",no:"Kart © Mapbox © OpenStreetMap.",va:"Mapa © Mapbox © OpenStreetMap."};
 
 function setCfg(k,v){ if(!map) return; try{ map.setConfigProperty("basemap",k,v); }catch(e){} }
 function mapMessage(html){ var m=document.createElement("div"); m.className="mapfail"; m.innerHTML=html; mapEl.appendChild(m); }
 
 /* positions: checked > cached lookup > approximate */
 var geoCache={}; try{ geoCache=JSON.parse(localStorage.getItem("toured-geo-v2")||"{}")||{}; }catch(e){ geoCache={}; }
-var moved={}; try{ moved=JSON.parse(localStorage.getItem("toured-moved-v1")||"{}")||{}; }catch(e){ moved={}; }
+var moved={}; try{ moved=JSON.parse(localStorage.getItem(EDIT?"toured-moved-v1":"toured-moved-none")||"{}")||{}; }catch(e){ moved={}; }
 PLACES.forEach(function(p){
   if(moved[p.id]){ p.lng=moved[p.id][0]; p.lat=moved[p.id][1]; geoState[p.id]="moved"; }
   else if(CHECKED[p.id]){ p.lng=CHECKED[p.id][0]; p.lat=CHECKED[p.id][1]; geoState[p.id]="checked"; }
