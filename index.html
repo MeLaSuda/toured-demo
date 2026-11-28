@@ -370,6 +370,9 @@ footer p{margin:0 0 8px;max-width:60ch}
 .routecard{right:62px}
 @media (max-width:440px){.map .zoom{top:8px;right:8px;bottom:auto}.routecard{left:8px;right:58px;top:8px}}
 .mapfail{right:62px}
+/* while showing directions: only you, the route and its stops */
+.map.routing .mk:not(.inroute){display:none}
+.map.routing .overview{display:none}
 </style>
 </head>
 <body>
@@ -793,7 +796,7 @@ var pinEls={}, markers={}, map=null, mapReady=false, activePin=null, current=nul
 var EDIT=/edit/.test(location.hash);
 var geoState={};   /* id -> "checked" | "found" | "approx" */
 
-UI.mapNote={en:"Live map · v13",es:"Mapa real · v13",fr:"Carte réelle · v13",no:"Ekte kart · v13",va:"Mapa real · v13"};
+UI.mapNote={en:"Live map · v14",es:"Mapa real · v14",fr:"Carte réelle · v14",no:"Ekte kart · v14",va:"Mapa real · v14"};
 UI.foot2={en:"Map © Mapbox © OpenStreetMap.",es:"Mapa © Mapbox © OpenStreetMap.",fr:"Carte © Mapbox © OpenStreetMap.",no:"Kart © Mapbox © OpenStreetMap.",va:"Mapa © Mapbox © OpenStreetMap."};
 
 function setCfg(k,v){ if(!map) return; try{ map.setConfigProperty("basemap",k,v); }catch(e){} }
@@ -861,7 +864,11 @@ function onScroll(force){
   for(var i=0;i<focusEls.length;i++){ if(focusEls[i].getBoundingClientRect().top<=ln) chosen=focusEls[i]; else break; }
   if(chosen) applyFocus(chosen.dataset.focus,force===true);
 }
-list.addEventListener("scroll",function(){if(!ticking){ticking=true;requestAnimationFrame(onScroll);}},{passive:true});
+list.addEventListener("scroll",function(){
+  if(route&&Math.abs(list.scrollTop-routeScroll)>120){ clearRoute(); return; }
+  if(route) return;                              /* keep the route framed while it's open */
+  if(!ticking){ticking=true;requestAnimationFrame(onScroll);}
+},{passive:true});
 function goToPlace(id){document.getElementById("p-"+id).scrollIntoView({behavior:reduce?"auto":"smooth",block:"start"});}
 document.getElementById("overviewBtn").addEventListener("click",function(){current=null;fitPlaces(visiblePlaces(),15.5);});
 
@@ -1295,6 +1302,8 @@ document.getElementById("rcIc").innerHTML=ICON.walk;
 document.getElementById("rcClose").addEventListener("click",clearRoute);
 
 function setLine(coords){ if(mapReady&&map.getSource("route")) map.getSource("route").setData(coords.length>1?{type:"Feature",geometry:{type:"LineString",coordinates:coords},properties:{}}:{type:"FeatureCollection",features:[]}); }
+var routeScroll=0;
+function focusPins(ids){ PLACES.forEach(function(p){ pinEls[p.id].classList.toggle("inroute",ids.indexOf(p.id)>=0); }); }
 function card(title,sub,href){
   document.getElementById("rcTitle").textContent=title;
   document.getElementById("rcSub").textContent=sub;
@@ -1328,7 +1337,7 @@ function frame(coordsOrPlaces){
 }
 function showRoute(id,quiet){
   var p=PLACES.find(function(q){return q.id===id;}), w=walkOf(p), name=L(p.pin||p.name);
-  route={type:"one",id:id};
+  route={type:"one",id:id}; focusPins([id]); if(!quiet) routeScroll=list.scrollTop;
   function say(m,min){ card(T("routeTo").replace("{m}",min).replace("{name}",name),T("routeSub").replace("{d}",fmtDist(m)),mapsLink([p])); }
   say(w.m,w.min);
   if(!quiet){ setActivePin(id); frame([YOU,p]); }
@@ -1338,14 +1347,14 @@ function showWalk(quiet){
   var left=PLACES.filter(function(p){return saved[p.id];}), order=[], at=YOU, total=0;
   if(!left.length){clearRoute();return;}
   while(left.length){ left.sort(function(a,b){return metres(at,a)-metres(at,b);}); total+=metres(at,left[0]); at=left.shift(); order.push(at); }
-  route={type:"walk"};
+  route={type:"walk"}; focusPins(order.map(function(o){return o.id;})); if(!quiet) routeScroll=list.scrollTop;
   function say(m,min){ card(order.length===1?T("walkTitle1"):T("walkTitle").replace("{n}",order.length),
     T("walkSub").replace("{d}",fmtDist(m)).replace("{m}",min),mapsLink(order)); }
   say(total,mins(total));
   if(!quiet){ setActivePin(null); current="walk"; frame([YOU].concat(order)); }
   walkRoute([YOU].concat(order),function(m,s,geom){ if(route&&route.type==="walk"){ say(m,Math.max(1,Math.round(s/60))); if(!quiet) frame(geom); } });
 }
-function clearRoute(){ route=null; routeReq++; setLine([]); rc.hidden=true; mapEl.classList.remove("routing"); current=null; onScroll(true); }
+function clearRoute(){ focusPins([]); route=null; routeReq++; setLine([]); rc.hidden=true; mapEl.classList.remove("routing"); current=null; onScroll(true); }
 
 /* ---------- zoom buttons (dragging and pinching come with the live map) ---------- */
 UI.zoomIn={en:"Zoom in",es:"Acercar",fr:"Zoom avant",no:"Zoom inn",va:"Acostar"};
