@@ -340,6 +340,9 @@ footer p{margin:0 0 8px;max-width:60ch}
 .mapfail b{display:block;margin-bottom:2px}
 .editbox{position:absolute;left:10px;bottom:30px;width:min(340px,calc(100% - 80px));background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:12px;padding:10px;display:flex;flex-direction:column;gap:4px;font-size:.8rem;box-shadow:0 6px 20px rgba(10,25,45,.15)}
 .editbox textarea{font:11px/1.4 ui-monospace,monospace;width:100%;border:1px solid var(--line);border-radius:8px;padding:6px;background:var(--bg);color:var(--ink)}
+.editbox .eb-copy{appearance:none;border:0;border-radius:8px;background:var(--route);color:#fff;font:inherit;font-weight:700;padding:8px;cursor:pointer}
+.editbox span{line-height:1.35;color:var(--ink-2)}
+@media (max-width:440px){.editbox{left:8px;right:8px;width:auto;bottom:8px;font-size:.74rem}.editbox textarea{display:none}.map .zoom{bottom:150px}}
 </style>
 </head>
 <body>
@@ -742,13 +745,15 @@ list.addEventListener("click",function(e){
 /* ================= live Mapbox map ================= */
 var MAPBOX_TOKEN="pk.eyJ1IjoibWFyY292aWRhdXJyZSIsImEiOiJjamU4eDFmaTQwNHE4MnhxbHAzYzE1eGRuIn0.V_ZEGYlwYYHRBxHvKKz88Q";   /* public token; restrict it to Toured's web address before launch */
 
-/* Positions checked against real listings. Every other place is looked up by name on Mapbox the first time the page opens. */
-var CHECKED={hogar:[-0.2198,38.5086],camarta:[-0.2187,38.5092],posit:[-0.2233,38.5087],elordi:[-0.2327,38.5079],
-  puntes:[-0.2402,38.4998],allon:[-0.2287,38.5061],pou:[-0.2323,38.5052],torres:[-0.2001,38.5156]};
+/* Positions confirmed on the ground go here (from the "check positions" mode). Until then, every place is looked up on Mapbox by name and address. */
+var CHECKED={};
 var LOOKUP={oldtown:"Iglesia de la Asunción, Plaza de la Iglesia, Villajoyosa",valor:"Museo del Chocolate Valor, Avenida Pianista Gonzalo Soriano 13, Villajoyosa",
-  centre:"Playa Centro, Villajoyosa",vilamuseu:"Vilamuseu, Calle Colón 57, Villajoyosa",palaloca:"La Pala Loca, Villajoyosa",
-  calavera:"Bar Calavera, Villajoyosa",laproa:"Hotel Montiboli, Villajoyosa",primera:"La Primera Pub, Villajoyosa",
-  tropical:"Tropical Bar, Villajoyosa",montiboli:"Hotel Montiboli, Villajoyosa",blueline:"Blue Line Hotel, Villajoyosa",horizonte:"Horizonte Line, Villajoyosa"};
+  centre:"Playa Centro, Villajoyosa",vilamuseu:"Vilamuseu, Calle Colón 57, Villajoyosa",torres:"Playa del Torres, Villajoyosa",
+  hogar:"Hogar del Pescador, Villajoyosa",elordi:"Casa Elordi, Villajoyosa",camarta:"Ca Marta, Villajoyosa",posit:"El Pòsit, Villajoyosa",
+  palaloca:"La Pala Loca, Villajoyosa",puntes:"Playa Puntes del Moro, Villajoyosa",calavera:"Cervecería Calavera, Villajoyosa",
+  laproa:"Hotel Montiboli, Villajoyosa",primera:"La Primera Pub, Villajoyosa",tropical:"Tropical Bar, Villajoyosa",
+  montiboli:"Hotel Montiboli, Villajoyosa",allon:"Hotel Allon Mediterrania, Villajoyosa",blueline:"Blue Line Hotel, Villajoyosa",
+  pou:"Seaward Suites Pou, Villajoyosa",horizonte:"Horizonte Line, Villajoyosa"};
 var TOWN={center:[-0.2290,38.5070],bbox:[-0.290,38.470,-0.180,38.540]};
 /* the calm Toured look: Mapbox Standard, flat, faded, with only our own places on it */
 var LOOK={theme:"faded",lightPreset:"day",showPointOfInterestLabels:false,showTransitLabels:false,showPlaceLabels:true,showRoadLabels:true,show3dObjects:false,
@@ -766,9 +771,11 @@ function setCfg(k,v){ if(!map) return; try{ map.setConfigProperty("basemap",k,v)
 function mapMessage(html){ var m=document.createElement("div"); m.className="mapfail"; m.innerHTML=html; mapEl.appendChild(m); }
 
 /* positions: checked > cached lookup > approximate */
-var geoCache={}; try{ geoCache=JSON.parse(localStorage.getItem("toured-geo-v1")||"{}")||{}; }catch(e){ geoCache={}; }
+var geoCache={}; try{ geoCache=JSON.parse(localStorage.getItem("toured-geo-v2")||"{}")||{}; }catch(e){ geoCache={}; }
+var moved={}; try{ moved=JSON.parse(localStorage.getItem("toured-moved-v1")||"{}")||{}; }catch(e){ moved={}; }
 PLACES.forEach(function(p){
-  if(CHECKED[p.id]){ p.lng=CHECKED[p.id][0]; p.lat=CHECKED[p.id][1]; geoState[p.id]="checked"; }
+  if(moved[p.id]){ p.lng=moved[p.id][0]; p.lat=moved[p.id][1]; geoState[p.id]="moved"; }
+  else if(CHECKED[p.id]){ p.lng=CHECKED[p.id][0]; p.lat=CHECKED[p.id][1]; geoState[p.id]="checked"; }
   else if(geoCache[p.id]){ p.lng=geoCache[p.id][0]; p.lat=geoCache[p.id][1]; geoState[p.id]="found"; }
   else geoState[p.id]="approx";
 });
@@ -785,7 +792,7 @@ function pinSvg(p){
 PLACES.forEach(function(p){
   var el=document.createElement("button"); el.type="button"; el.className="mk pin cat-"+p.cat; el.style.setProperty("--c","var(--"+p.cat+")");
   el.innerHTML='<span class="pinlabel"></span>'+pinSvg(p);
-  el.addEventListener("click",function(e){ e.stopPropagation(); if(!EDIT) goToPlace(p.id); });
+  el.addEventListener("click",function(e){ e.stopPropagation(); if(!EDIT) goToPlace(p.id); else setActivePin(activePin===p.id?null:p.id); });
   pinEls[p.id]=el;
 });
 
@@ -841,11 +848,11 @@ function lookupPlaces(done){
   if(!left){ done(); return; }
   todo.forEach(function(p){
     var u="https://api.mapbox.com/search/searchbox/v1/forward?q="+encodeURIComponent(LOOKUP[p.id])+
-      "&proximity="+TOWN.center.join(",")+"&bbox="+TOWN.bbox.join(",")+"&country=es&limit=1&language=es&access_token="+MAPBOX_TOKEN;
+      "&proximity="+TOWN.center.join(",")+"&bbox="+TOWN.bbox.join(",")+"&country=es&limit=3&language=es&access_token="+MAPBOX_TOKEN;
     fetch(u).then(function(r){return r.ok?r.json():null;}).then(function(j){
-      var f=j&&j.features&&j.features[0];
+      var f=j&&j.features&&j.features.filter(function(x){var t=x.properties&&x.properties.feature_type;return !t||t==="poi"||t==="address"||t==="street";})[0];
       if(f&&f.geometry&&f.geometry.coordinates){ p.lng=f.geometry.coordinates[0]; p.lat=f.geometry.coordinates[1]; geoState[p.id]="found";
-        geoCache[p.id]=[p.lng,p.lat]; try{localStorage.setItem("toured-geo-v1",JSON.stringify(geoCache));}catch(e){}
+        geoCache[p.id]=[p.lng,p.lat]; try{localStorage.setItem("toured-geo-v2",JSON.stringify(geoCache));}catch(e){}
         if(markers[p.id]) markers[p.id].setLngLat([p.lng,p.lat]); }
     }).catch(function(){}).then(function(){ if(--left===0) done(); });
   });
@@ -882,13 +889,18 @@ if(!window.mapboxgl){
       loaded=true; mapReady=true;
       PLACES.forEach(function(p){
         markers[p.id]=new mapboxgl.Marker({element:pinEls[p.id],anchor:"bottom",draggable:EDIT}).setLngLat([p.lng,p.lat]).addTo(map);
-        if(EDIT) markers[p.id].on("dragend",function(){var ll=markers[p.id].getLngLat(); p.lng=ll.lng; p.lat=ll.lat; geoState[p.id]="moved"; refreshEditBox();});
+        if(EDIT) markers[p.id].on("dragend",function(){var ll=markers[p.id].getLngLat(); p.lng=ll.lng; p.lat=ll.lat; geoState[p.id]="moved";
+          moved[p.id]=[p.lng,p.lat]; try{localStorage.setItem("toured-moved-v1",JSON.stringify(moved));}catch(e){} refreshEditBox();});
       });
       youMarker=new mapboxgl.Marker({element:youEl,anchor:"center"}).setLngLat([YOU.lng,YOU.lat]).addTo(map);
       lookupPlaces(function(){ refreshEditBox(); loadWalkTimes(); current=null; onScroll(true); });
       if(EDIT){ editBox=document.createElement("div"); editBox.className="editbox";
-        editBox.innerHTML='<b>Check positions</b><span>Drag any pin that’s in the wrong spot, then copy this list and send it over.</span><textarea readonly rows="4" aria-label="Pin positions"></textarea>';
-        mapEl.appendChild(editBox); refreshEditBox(); }
+        editBox.innerHTML='<b>Check positions</b><span>Tap a pin to see its name. Press and drag any pin that’s in the wrong spot. Your changes are kept on this phone. When you’re done, copy the list and send it to Claude.</span><textarea readonly rows="4" aria-label="Pin positions"></textarea><button type="button" class="eb-copy">Copy the list</button>';
+        mapEl.appendChild(editBox); refreshEditBox();
+        editBox.querySelector(".eb-copy").onclick=function(){ var t=editBox.querySelector("textarea"), b=this;
+          function ok(){b.textContent="Copied";setTimeout(function(){b.textContent="Copy the list";},1500);}
+          if(navigator.clipboard&&navigator.clipboard.writeText) navigator.clipboard.writeText(t.value).then(ok,function(){t.select();try{document.execCommand("copy");ok();}catch(e){}});
+          else {t.select();try{document.execCommand("copy");ok();}catch(e){}} }; }
       current=null; onScroll(true);
     });
   }
