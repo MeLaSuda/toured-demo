@@ -796,10 +796,17 @@ var pinEls={}, markers={}, map=null, mapReady=false, activePin=null, current=nul
 var EDIT=/edit/.test(location.hash);
 var geoState={};   /* id -> "checked" | "found" | "approx" */
 
-UI.mapNote={en:"Live map · v14",es:"Mapa real · v14",fr:"Carte réelle · v14",no:"Ekte kart · v14",va:"Mapa real · v14"};
+UI.mapNote={en:"Live map · v15",es:"Mapa real · v15",fr:"Carte réelle · v15",no:"Ekte kart · v15",va:"Mapa real · v15"};
 UI.foot2={en:"Map © Mapbox © OpenStreetMap.",es:"Mapa © Mapbox © OpenStreetMap.",fr:"Carte © Mapbox © OpenStreetMap.",no:"Kart © Mapbox © OpenStreetMap.",va:"Mapa © Mapbox © OpenStreetMap."};
 
 function setCfg(k,v){ if(!map) return; try{ map.setConfigProperty("basemap",k,v); }catch(e){} }
+UI.mapNoLoad={en:"<b>The live map couldn’t load.</b> It needs an internet connection to reach Mapbox.",es:"<b>No se ha podido cargar el mapa.</b> Necesita conexión a internet para llegar a Mapbox.",fr:"<b>La carte n’a pas pu se charger.</b> Elle a besoin d’une connexion internet pour joindre Mapbox.",no:"<b>Kartet kunne ikke lastes.</b> Det trenger internettilkobling for å nå Mapbox.",va:"<b>No s’ha pogut carregar el mapa.</b> Necessita connexió a internet per a arribar a Mapbox."};
+UI.mapNoBrowser={en:"<b>This browser can’t show the live map.</b> Try a recent Chrome, Safari or Firefox.",es:"<b>Este navegador no puede mostrar el mapa.</b> Prueba con una versión reciente de Chrome, Safari o Firefox.",fr:"<b>Ce navigateur ne peut pas afficher la carte.</b> Essayez une version récente de Chrome, Safari ou Firefox.",no:"<b>Denne nettleseren kan ikke vise kartet.</b> Prøv en nyere versjon av Chrome, Safari eller Firefox.",va:"<b>Este navegador no pot mostrar el mapa.</b> Prova amb una versió recent de Chrome, Safari o Firefox."};
+UI.mapSlow={en:"<b>The live map is taking a long time.</b> Check your connection and try reloading the page.",es:"<b>El mapa está tardando mucho.</b> Comprueba la conexión y vuelve a cargar la página.",fr:"<b>La carte met du temps à s’afficher.</b> Vérifiez votre connexion et rechargez la page.",no:"<b>Kartet bruker lang tid.</b> Sjekk tilkoblingen og last inn siden på nytt.",va:"<b>El mapa està tardant molt.</b> Comprova la connexió i torna a carregar la pàgina."};
+UI.mapToken={en:"<b>Mapbox refused the access token.</b> It may have expired or be limited to another web address.",es:"<b>Mapbox ha rechazado el código de acceso.</b> Puede que haya caducado o esté limitado a otra dirección web.",fr:"<b>Mapbox a refusé le jeton d’accès.</b> Il a peut-être expiré ou est limité à une autre adresse web.",no:"<b>Mapbox avviste tilgangsnøkkelen.</b> Den kan ha utløpt eller være begrenset til en annen nettadresse.",va:"<b>Mapbox ha rebutjat el codi d’accés.</b> Pot ser que haja caducat o que estiga limitat a una altra adreça web."};
+UI.mapNoStart={en:"<b>The live map couldn’t start.</b>",es:"<b>No se ha podido iniciar el mapa.</b>",fr:"<b>La carte n’a pas pu démarrer.</b>",no:"<b>Kartet kunne ikke starte.</b>",va:"<b>No s’ha pogut iniciar el mapa.</b>"};
+UI.langGroup={en:"Language",es:"Idioma",fr:"Langue",no:"Språk",va:"Idioma"};
+UI.linkLabel={en:"Link",es:"Enlace",fr:"Lien",no:"Lenke",va:"Enllaç"};
 function mapMessage(html){ var m=document.createElement("div"); m.className="mapfail"; m.innerHTML=html; mapEl.appendChild(m); }
 
 /* positions: checked > cached lookup > approximate */
@@ -946,9 +953,9 @@ function lookupPlaces(done){
 
 var mapgl=document.createElement("div"); mapgl.id="mapgl"; mapEl.insertBefore(mapgl,mapEl.firstChild);
 if(!window.mapboxgl){
-  mapMessage("<b>The live map couldn’t load.</b> It needs an internet connection to reach Mapbox.");
+  mapMessage(T("mapNoLoad"));
 } else if(mapboxgl.supported&&!mapboxgl.supported()){
-  mapMessage("<b>This browser can’t show the live map.</b> Try a recent Chrome, Safari or Firefox.");
+  mapMessage(T("mapNoBrowser"));
 } else {
   mapboxgl.accessToken=MAPBOX_TOKEN;
   try{
@@ -956,14 +963,14 @@ if(!window.mapboxgl){
       maxBounds:[[-0.34,38.44],[-0.13,38.57]],minZoom:12,maxZoom:19,dragRotate:false,pitchWithRotate:false,attributionControl:true,
       config:{basemap:LOOK}});
     map.touchZoomRotate.disableRotation();
-  }catch(e){ map=null; mapMessage("<b>The live map couldn’t start.</b> "+esc(e.message||e)); }
+  }catch(e){ map=null; mapMessage(T("mapNoStart")+" "+esc(e.message||e)); }
   if(map){
     var warned=false, loaded=false;
-    setTimeout(function(){ if(!loaded&&!warned) mapMessage("<b>The live map is taking a long time.</b> This page may not be allowed to reach Mapbox. The illustrated demo still works."); },12000);
+    setTimeout(function(){ if(!loaded&&!warned) mapMessage(T("mapSlow")); },12000);
     map.on("error",function(e){
       var msg=String((e&&e.error&&(e.error.message||e.error.status))||"");
       if(!warned&&/401|403|unauthori|forbidden|access token/i.test(msg)){ warned=true;
-        mapMessage("<b>Mapbox refused the access token.</b> It may have expired or be limited to another web address."); }
+        mapMessage(T("mapToken")); }
     });
     map.on("style.load",function(){
       Object.keys(LOOK).forEach(function(k){ setCfg(k,LOOK[k]); });
@@ -1243,6 +1250,7 @@ function setLang(l){
   if(profileOpenFor) renderProfile(CUR[profileOpenFor]);
   list.scrollTop=keep;
   applyFilter();
+  langsEl.setAttribute("aria-label",T("langGroup")); if(typeof toastEl!=="undefined"&&toastEl) toastEl.hidden=true;
   youLabel(); var lb=document.getElementById("zLoc"); if(lb){lb.setAttribute("aria-label",T("locate"));lb.title=T("locate");}
   if(route){ if(route.type==="walk") showWalk(); else showRoute(route.id); }
 }
@@ -1435,7 +1443,7 @@ document.getElementById("app").appendChild(toastEl);
 var toastT=null;
 function toast(msg,actionLabel,action,stay){
   clearTimeout(toastT);
-  toastEl.innerHTML='<span>'+esc(msg)+'</span>'+(actionLabel?'<button type="button" class="t-act">'+esc(actionLabel)+'</button>':'')+'<button type="button" class="t-x" aria-label="OK">&times;</button>';
+  toastEl.innerHTML='<span>'+esc(msg)+'</span>'+(actionLabel?'<button type="button" class="t-act">'+esc(actionLabel)+'</button>':'')+'<button type="button" class="t-x" aria-label="'+esc(T("close"))+'">&times;</button>';
   toastEl.hidden=false;
   if(actionLabel) toastEl.querySelector(".t-act").onclick=function(){action();toastEl.hidden=true;};
   toastEl.querySelector(".t-x").onclick=function(){toastEl.hidden=true;};
@@ -1466,7 +1474,7 @@ function openSheet(title,text,url){
       '<a class="sh-b" target="_blank" rel="noopener" href="mailto:?subject='+encodeURIComponent(title)+'&body='+encodeURIComponent(full)+'"><span class="sh-ic">'+ICON.mail+'</span>'+esc(T("email"))+'</a>'+
       '<button type="button" class="sh-b" data-shcopy><span class="sh-ic">'+ICON.link+'</span><span class="lbl">'+esc(T("copyLink"))+'</span></button>'+
     '</div>'+
-    '<input class="sh-url" readonly value="'+esc(url)+'" aria-label="Link">'+
+    '<input class="sh-url" readonly value="'+esc(url)+'" aria-label="'+esc(T("linkLabel"))+'">'+
   '</div>';
   sheetEl.hidden=false;
   sheetEl.querySelectorAll("[data-shclose]").forEach(function(b){b.onclick=closeSheet;});
